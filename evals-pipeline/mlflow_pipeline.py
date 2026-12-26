@@ -102,6 +102,11 @@ def run_all_mlflow_tests(
     # the correct base URL when it initialises its OpenAI client on first use.
     os.environ["MLFLOW_TRACKING_AUTH"] = "kubernetes"
     os.environ["MLFLOW_TRACKING_INSECURE_TLS"] = "true"
+    # Trust the OpenShift service CA (same approach as canopy-backend) so
+    # litellm/httpx can verify the in-cluster HTTPS LLM endpoint.
+    service_ca = "/var/run/secrets/kubernetes.io/serviceaccount/service-ca.crt"
+    if os.path.exists(service_ca):
+        os.environ["SSL_CERT_FILE"] = service_ca
     os.environ["OPENAI_API_KEY"] = "no-key-required"
     os.environ["OPENAI_API_BASE"] = llm_endpoint + "/v1"
     os.environ["OPENAI_BASE_URL"] = llm_endpoint + "/v1"
@@ -530,8 +535,8 @@ if __name__ == "__main__":
         "repo_url":             f"https://{USER_NAME}:{PASSWORD}@{GIT_SERVER}/{USER_NAME}/evals.git",
         "branch":               "main",
         "backend_url":          "http://canopy-backend:8000",
-        "llm_endpoint":         "http://llama-32-predictor.ai501.svc.cluster.local:8080",
-        "mlflow_tracking_uri":  "https://mlflow.redhat-ods-applications.svc.cluster.local:8443",
+        "llm_endpoint":         "https://llama-32-kserve-workload-svc.ai501.svc.cluster.local:8000",
+        "mlflow_tracking_uri":  "https://mlflow.redhat-ods-applications.svc.cluster.local:8443/mlflow",
         "git_hash":             "test",
     }
 
