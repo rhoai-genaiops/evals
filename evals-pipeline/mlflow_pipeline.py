@@ -117,6 +117,9 @@ def run_all_mlflow_tests(
     # model keeps generating for thousands of tokens. Give up on such a call after 60 seconds
     # (MLflow's default is 300) instead of letting the whole run wait for it.
     os.environ["MLFLOW_GATEWAY_ROUTE_TIMEOUT_SECONDS"] = "60"
+    # When MLflow needs an LLM without being told which (e.g. to read tool calls from a trace),
+    # use our model instead of its default (openai:/gpt-4.1-mini).
+    os.environ["MLFLOW_GENAI_JUDGE_DEFAULT_MODEL"] = "openai:/llama32"
 
     import json
     import yaml
