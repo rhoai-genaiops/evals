@@ -86,7 +86,7 @@ def scan_directory_op() -> NamedTuple("Output", [("configs", List[dict])]):
 
 @component(
     base_image="python:3.12",
-    packages_to_install=["git+https://github.com/red-hat-data-services/mlflow@rhoai-3.4-ea.1", "httpx", "kubernetes", "litellm"]
+    packages_to_install=["git+https://github.com/red-hat-data-services/mlflow@rhoai-3.6", "httpx", "kubernetes", "litellm"]
 )
 def run_all_mlflow_tests(
     configs: List[dict],
@@ -113,6 +113,10 @@ def run_all_mlflow_tests(
     os.environ["LLM_BASE_URL"] = llm_endpoint + "/v1"
     os.environ["LLM_API_KEY"] = "no-key-required"
     os.environ["LLM_MODEL"] = "llama32"
+    # The LLM judges only need a verdict and a short rationale, but now and then the small judge
+    # model keeps generating for thousands of tokens. Give up on such a call after 60 seconds
+    # (MLflow's default is 300) instead of letting the whole run wait for it.
+    os.environ["MLFLOW_GATEWAY_ROUTE_TIMEOUT_SECONDS"] = "60"
 
     import json
     import yaml
@@ -278,11 +282,15 @@ def run_all_mlflow_tests(
                 "Respond with only \"yes\" or \"no\"."
             )
 
+        # Cap the judges' answers too, for the scorers that accept inference parameters.
+        JUDGE_PARAMS = {"max_tokens": 1024}
+
         summary_quality_judge = make_judge(
             name="summary_quality",
             instructions=judge_instructions,
             feedback_value_type=Literal["yes", "no"],
             model="openai:/llama32",
+            inference_params=JUDGE_PARAMS,
         )
 
         answer_quality_judge = make_judge(
@@ -290,12 +298,13 @@ def run_all_mlflow_tests(
             instructions=judge_instructions,
             feedback_value_type=Literal["yes", "no"],
             model="openai:/llama32",
+            inference_params=JUDGE_PARAMS,
         )
 
         retrieval_groundedness_scorer = RetrievalGroundedness(model="openai:/llama32")
-        retrieval_relevance_scorer = RetrievalRelevance(model="openai:/llama32")
-        tool_call_correctness_scorer = ToolCallCorrectness(model="openai:/llama32", should_exact_match=True)
-        tool_call_efficiency_scorer = ToolCallEfficiency(model="openai:/llama32")
+        retrieval_relevance_scorer = RetrievalRelevance(model="openai:/llama32", inference_params=JUDGE_PARAMS)
+        tool_call_correctness_scorer = ToolCallCorrectness(model="openai:/llama32", should_exact_match=True, inference_params=JUDGE_PARAMS)
+        tool_call_efficiency_scorer = ToolCallEfficiency(model="openai:/llama32", inference_params=JUDGE_PARAMS)
 
         SCORER_MAP = {
             "summary_quality": summary_quality_judge,
